@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta
+  name="viewport"
+  content="width=device-width, initial-scale=1.0">
+
+<title>家計簿</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+body{
+  font-family:sans-serif;
+  background:#f5f5f5;
+  padding:20px;
+}
+
+.card{
+  background:white;
+  border-radius:20px;
+  padding:20px;
+  max-width:500px;
+  margin:auto;
+  margin-bottom:20px;
+  box-shadow:0 2px 10px rgba(0,0,0,0.1);
+}
+
+h2,h3{
+  text-align:center;
+}
+
+input,select,button{
+  width:100%;
+  padding:14px;
+  margin-top:10px;
+  margin-bottom:15px;
+  border-radius:12px;
+  border:1px solid #ccc;
+  box-sizing:border-box;
+  font-size:16px;
+}
+
+button{
+  background:#007aff;
+  color:white;
+  border:none;
+}
+
+.history-item{
+  border-bottom:1px solid #ddd;
+  padding:10px 0;
+}
+
+.small-btn{
+  width:auto;
+  padding:8px 14px;
+  margin-right:10px;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="card">
+
+<h2>家計簿</h2>
+
+<input type="date" id="date">
+
+<select id="category">
+  <option>食費</option>
+  <option>交通費</option>
+  <option>日用品</option>
+  <option>娯楽</option>
+</select>
+
+<select id="type">
+  <option>支出</option>
+  <option>収入</option>
+</select>
+
+<input
+  type="text"
+  id="content"
+  placeholder="内容">
+
+<input
+  type="number"
+  id="amount"
+  placeholder="金額">
+
+<button onclick="saveData()">
+  記録する
+</button>
+
+</div>
+
+<div class="card">
+
+<h3>今月の集計</h3>
+
+<p id="totalExpense">
+  支出 ¥0
+</p>
+
+<p id="totalIncome">
+  収入 ¥0
+</p>
+
+<canvas id="pieChart"></canvas>
+
+</div>
+
+<div class="card">
+
+<h3>履歴</h3>
+
+<div id="history"></div>
+
+</div>
+
+<script>
+
+const API_URL =
+'https://script.google.com/macros/s/AKfycbzW1Kpa7imqm1R3biBwxU26nh_TLSUHVPC7xYbCaJsabev_8jcSNXNAVReViL2F4mk/exec';
+
+document
+  .getElementById('date')
+  .valueAsDate = new Date();
+
+loadData();
+
+async function saveData(){
+
+  const data = {
+
+    date:
+      document.getElementById('date').value,
+
+    category:
+      document.getElementById('category').value,
+
+    type:
+      document.getElementById('type').value,
+
+    content:
+      document.getElementById('content').value,
+
+    amount:
+      document.getElementById('amount').value
+
+  };
+
+  await fetch(API_URL, {
+
+    method:'POST',
+
+    body:JSON.stringify(data)
+
+  });
+
+  alert('保存しました');
+
+  document.getElementById('content').value='';
+
+  document.getElementById('amount').value='';
+
+  loadData();
+
+}
+
+async function loadData(){
+
+  const response =
+    await fetch(API_URL);
+
+  const data =
+    await response.json();
+
+  let expense = 0;
+  let income = 0;
+
+  const categoryTotals = {};
+
+  data.forEach(row => {
+
+    const category = row[4];
+    const type = row[5];
+    const amount = Number(row[7]);
+
+    if(type === '支出'){
+
+      expense += amount;
+
+      if(!categoryTotals[category]){
+
+        categoryTotals[category] = 0;
+
+      }
+
+      categoryTotals[category] += amount;
+
+    }else{
+
+      income += amount;
+
+    }
+
+  });
+
+  document.getElementById(
+    'totalExpense'
+  ).innerText =
+    '支出 ¥' +
+    expense.toLocaleString();
+
+  document.getElementById(
+    'totalIncome'
+  ).innerText =
+    '収入 ¥' +
+    income.toLocaleString();
+
+  createChart(categoryTotals);
+
+  renderHistory(data);
+
+}
+
+let chart;
+
+function createChart(categoryTotals){
+
+  const ctx =
+    document.getElementById('pieChart');
+
+  if(chart){
+
+    chart.destroy();
+
+  }
+
+  chart = new Chart(ctx, {
+
+    type:'pie',
+
+    data:{
+
+      labels:
+        Object.keys(categoryTotals),
+
+      datasets:[{
+
+        data:
+          Object.values(categoryTotals)
+
+      }]
+
+    }
+
+  });
+
+}
+
+function renderHistory(data){
+
+  const history =
+    document.getElementById('history');
+
+  history.innerHTML = '';
+
+  data.reverse().forEach(row => {
+
+    history.innerHTML += `
+
+      <div class="history-item">
+
+        <b>${row[6]}</b><br>
+
+        ¥${Number(row[7]).toLocaleString()}<br>
+
+        ${row[4]} / ${row[5]}
+
+        <br><br>
+
+        <button
+          class="small-btn"
+          onclick='deleteData("${row[0]}")'>
+
+          削除
+
+        </button>
+
+      </div>
+
+    `;
+
+  });
+
+}
+
+async function deleteData(id){
+
+  if(!confirm('削除しますか？')){
+
+    return;
+
+  }
+
+  await fetch(API_URL, {
+
+    method:'DELETE',
+
+    body:JSON.stringify({
+      id:id
+    })
+
+  });
+
+  alert('削除しました');
+
+  loadData();
+
+}
+
+</script>
+
+</body>
+</html>
